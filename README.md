@@ -13,7 +13,7 @@ Requires <img alt="Fabric API icon" src="https://cdn.modrinth.com/data/P7dR8mSH/
 **Links to linkart Refabricated:**
 
 [![Modrinth](https://img.shields.io/badge/Linkart%20Refabricated-Modrinth-1bd96a?logo=modrinth&logoColor=bluegreen)](https://modrinth.com/mod/linkart-refabricated) 
-[](https://github.com/Flatkat/Linkart-Refabricated)
+[![Github](https://img.shields.io/badge/GitHub-gray?logo=github&logoColor=black&labelColor=white)](https://github.com/Flatkat/Linkart-Refabricated)
 
 **Links to the original mod:**
 
