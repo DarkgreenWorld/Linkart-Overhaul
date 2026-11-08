@@ -1,6 +1,6 @@
 ![Linkart banner](https://github.com/melontini/Linkart/assets/104443436/f48430ab-c0f5-49c2-ad7e-6ced0f0d8a34)
 
-[![Linkart Modrinth](https://img.shields.io/badge/Linkart%20Overhaul-Modrinth-1bd96a?logo=modrinth&logoColor=bluegreen)](https://modrinth.com/mod/linkart-overhaul) 
+[![Modrinth](https://img.shields.io/badge/Linkart%20Overhaul-Modrinth-1bd96a?logo=modrinth&logoColor=bluegreen)](https://modrinth.com/mod/linkart-overhaul) 
 [![CurseForge](https://img.shields.io/badge/Linkart%20Overhaul-CurseForge-f16436?logo=curseforge&logoColor=orange)](https://www.curseforge.com/minecraft/mc-mods/linkart-overhaul) 
 [![GitHub](https://img.shields.io/badge/GitHub-gray?logo=github&logoColor=black&labelColor=white)](https://github.com/DarkgreenWorld/Linkart-Overhaul)
 
@@ -12,13 +12,14 @@ Requires <img alt="Fabric API icon" src="https://cdn.modrinth.com/data/P7dR8mSH/
 
 **Links to linkart Refabricated:**
 
-[![Linkart Modrinth](https://img.shields.io/badge/Linkart%20Refabricated-Modrinth-1bd96a?logo=modrinth&logoColor=bluegreen)](https://modrinth.com/mod/linkart-refabricated) 
+[![Modrinth](https://img.shields.io/badge/Linkart%20Refabricated-Modrinth-1bd96a?logo=modrinth&logoColor=bluegreen)](https://modrinth.com/mod/linkart-refabricated) 
 [](https://github.com/Flatkat/Linkart-Refabricated)
 
 **Links to the original mod:**
 
-[![Linkart Modrinth](https://img.shields.io/modrinth/dt/sc4Mu9Zu?logo=modrinth&label=modrinth)](https://modrinth.com/mod/linkart) 
-[![Linkart CurseForge](https://cf.way2muchnoise.eu/title/622736.svg)](https://www.curseforge.com/minecraft/mc-mods/linkart-updated) 
+[![Modrinth](https://img.shields.io/modrinth/dt/sc4Mu9Zu?logo=modrinth&label=modrinth)](https://modrinth.com/mod/linkart) 
+[![CurseForge](https://cf.way2muchnoise.eu/title/622736.svg)](https://www.curseforge.com/minecraft/mc-mods/linkart-updated)
+[![CurseForge](https://cf.way2muchnoise.eu/title/382627.svg)](https://www.curseforge.com/minecraft/mc-mods/linkart-fabric)
 [![GitHub](https://img.shields.io/badge/GitHub-gray?logo=github&logoColor=black&labelColor=white)](https://github.com/constellation-mc/Linkart)
 
 ### FAQ:
