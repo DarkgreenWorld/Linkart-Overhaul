@@ -1,5 +1,5 @@
 plugins {
-    id "com.modrinth.minotaur" version "2.+"
+    // "com.modrinth.minotaur" version "2.+"
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 

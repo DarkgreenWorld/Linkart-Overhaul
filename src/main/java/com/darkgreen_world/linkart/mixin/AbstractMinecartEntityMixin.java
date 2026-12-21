@@ -21,7 +21,6 @@ import net.minecraft.world.level.storage.ValueOutput;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
@@ -323,7 +322,7 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
         double turn = 0;
         if (motion.startedOnRails && motion.startFacing != null && motion.facing != null) {
             double cross = motion.startFacing.x * motion.facing.z - motion.startFacing.z * motion.facing.x;
-            turn = Math.copySign(Math.acos(Mth.clamp(motion.startFacing.dot(motion.facing), -1, 1)) / (Math.PI / 2), cross);
+            turn = Math.copySign(Math.acos(Math.clamp(motion.startFacing.dot(motion.facing), -1.0, 1.0)) / (Math.PI / 2), cross);
             if (Math.abs(turn) < 0.1) turn = 0;
         }
         // A bend can span ticks: turns the same way add up

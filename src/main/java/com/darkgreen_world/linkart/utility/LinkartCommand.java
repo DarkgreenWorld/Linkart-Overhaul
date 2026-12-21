@@ -5,6 +5,7 @@ import com.darkgreen_world.linkart.configuration.LinkartConfiguration;
 import com.mojang.brigadier.CommandDispatcher;
 import java.util.function.Supplier;
 
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -15,7 +16,7 @@ public class LinkartCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("linkart").
-                requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("config")
                                 .then(Commands.literal("reload")
                                     .executes(context -> {
