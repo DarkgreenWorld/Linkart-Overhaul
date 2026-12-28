@@ -2,6 +2,9 @@ package com.darkgreen_world.linkart.mixin;
 
 import com.darkgreen_world.linkart.utility.CartMotion;
 import com.darkgreen_world.linkart.utility.CollisionUtils;
+import com.darkgreen_world.linkart.utility.PortalUtils;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -9,13 +12,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin {
+
+    @WrapMethod(method = "teleportCrossDimension")
+    private Entity linkart$onTeleportCrossDimension(ServerLevel oldLevel, ServerLevel newLevel, TeleportTransition transition, Operation<Entity> original) {
+        if (!((Object) this instanceof AbstractMinecart minecart)) {
+            return original.call(oldLevel, newLevel, transition);
+        }
+        return PortalUtils.handleCrossDimensionTeleport(minecart, oldLevel, newLevel, transition, () -> original.call(oldLevel, newLevel, transition));
+    }
 
     /*
     A linked cart's velocity is set anew every tick, so a shove only counts towards its train's speed. Left in the

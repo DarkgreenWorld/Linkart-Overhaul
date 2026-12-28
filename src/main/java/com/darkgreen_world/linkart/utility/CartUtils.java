@@ -48,10 +48,15 @@ public class CartUtils {
     public static void unlinkFromParent(AbstractMinecart entity) {
         if (entity == null) return;
         var following = entity.linkart$getFollowing();
-        if (following == null) return;
+        boolean hadJoint = entity.linkart$getFollowingJoint() != null;
+        if (following == null && !hadJoint) return;
 
-        following.linkart$setFollower(null);
+        if (following != null) {
+            following.linkart$setFollower(null);
+            following.linkart$setFollowerJoint(null);
+        }
         entity.linkart$setFollowing(null);
+        entity.linkart$setFollowingJoint(null);
 
         if (!entity.linkart$getLinkItem().isEmpty()) {
             entity.spawnAtLocation((ServerLevel) entity.level(), entity.linkart$getLinkItem());
@@ -62,7 +67,9 @@ public class CartUtils {
 
     public static void linkTo(AbstractMinecart minecart, AbstractMinecart to, ItemStack linkingItem) {
         minecart.linkart$setFollowing(to);
+        minecart.linkart$setFollowingJoint(null);
         to.linkart$setFollower(minecart);
+        to.linkart$setFollowerJoint(null);
 
         if (!linkingItem.isEmpty()) {
             ItemStack linkStack = linkingItem.copy();
@@ -101,7 +108,11 @@ public class CartUtils {
     public static void reverse(AbstractMinecart cart) {
         List<AbstractMinecart> carts = train(cart);
         List<ItemStack> linkItems = new ArrayList<>();
-        for (AbstractMinecart member : carts) linkItems.add(member.linkart$getLinkItem());
+        List<PortalJoint> followingJoints = new ArrayList<>();
+        for (AbstractMinecart member : carts) {
+            linkItems.add(member.linkart$getLinkItem());
+            followingJoints.add(member.linkart$getFollowingJoint());
+        }
 
         for (int i = 0; i < carts.size(); i++) {
             AbstractMinecart member = carts.get(i);
@@ -111,6 +122,10 @@ public class CartUtils {
 
             member.linkart$setFollowing(last ? null : carts.get(i + 1));
             member.linkart$setFollower(i == 0 ? null : carts.get(i - 1));
+            PortalJoint newFollowingJoint = last || followingJoints.get(i + 1) == null ? null : followingJoints.get(i + 1).reversed();
+            PortalJoint newFollowerJoint = i == 0 || followingJoints.get(i) == null ? null : followingJoints.get(i).reversed();
+            member.linkart$setFollowingJoint(newFollowingJoint);
+            member.linkart$setFollowerJoint(newFollowerJoint);
             // The follower holds the link item
             member.linkart$setLinkItem(last ? ItemStack.EMPTY : linkItems.get(i + 1));
             // setFollowing clears the facing, so this goes after it
@@ -121,6 +136,7 @@ public class CartUtils {
     private static final int MAX_CARTS = 1024;
 
     // better_minecart_with_furnace's acceleration limit, and where it takes the speed its engine gave, when it is there
+    public static final boolean BETTER_MINECART_WITH_FURNACE = FabricLoader.getInstance().isModLoaded("better_minecart_with_furnace");
     private static final @Nullable Field MOD_MAX_ACCELERATION;
     public static final @Nullable Method SET_ENGINE_VELOCITY;
 
@@ -128,7 +144,7 @@ public class CartUtils {
         Field field = null;
         Method method = null;
         try {
-            if (FabricLoader.getInstance().isModLoaded("better_minecart_with_furnace")) {
+            if (BETTER_MINECART_WITH_FURNACE) {
                 field = Class.forName("com.darkgreen_world.betterminecartwithfurnace.ModConfig").getField("maxAcceleration");
                 method = Class.forName("com.darkgreen_world.betterminecartwithfurnace.BetterMinecartWithFurnace$Engine")
                         .getMethod("betterMinecartWithFurnace$setEngineVelocity", Vec3.class);
@@ -192,7 +208,7 @@ public class CartUtils {
         }
         if (!uncoupled.isEmpty()) {
             for (ServerPlayer player : ((ServerLevel) cart.level()).players()) {
-                if (uncoupled.stream().anyMatch(other -> player.distanceToSqr(other) < 16 * 16)) {
+                if (uncoupled.stream().anyMatch(other -> other.level() == player.level() && player.distanceToSqr(other) < 16 * 16)) {
                     player.sendOverlayMessage(Component.translatable("linkart.message.physics_uncoupled").withStyle(ChatFormatting.YELLOW));
                 }
             }
@@ -212,8 +228,10 @@ public class CartUtils {
         double kept = 0;
         boolean blockedForward = false;
         boolean blockedBackward = false;
+        boolean straddlingPortal = false;
 
         for (AbstractMinecart member : carts) {
+            if (member.linkart$getFollowingJoint() != null) straddlingPortal = true;
             CartMotion state = member.linkart$getMotion();
             // Speed limits as they are
             state.speedCap = 0;
@@ -320,6 +338,10 @@ public class CartUtils {
         }
         carts.get(direction > 0 ? 0 : carts.size() - 1).linkart$getMotion().left = most;
 
+        if (straddlingPortal) {
+            PortalUtils.keepStraddlingLoaded(carts, speed);
+        }
+
         return true;
     }
 
@@ -395,11 +417,15 @@ public class CartUtils {
         Vec3 direction;
 
         if (following != null) {
-            direction = position.vectorTo(startOf(following));
+            Vec3 followingPos = startOfInViewerDim(cart, following);
+            if (followingPos == null) return null;
+            direction = position.vectorTo(followingPos);
         } else {
             AbstractMinecart follower = cart.linkart$getFollower();
             if (follower == null) return null;
-            direction = startOf(follower).vectorTo(position);
+            Vec3 followerPos = startOfInViewerDim(cart, follower);
+            if (followerPos == null) return null;
+            direction = followerPos.vectorTo(position);
         }
 
         return horizontal(direction);
@@ -408,6 +434,13 @@ public class CartUtils {
     public static @Nullable Vec3 horizontal(Vec3 direction) {
         double length = direction.horizontalDistance();
         return length > 1.0E-4 ? new Vec3(direction.x / length, 0, direction.z / length) : null;
+    }
+
+    private static @Nullable Vec3 startOfInViewerDim(AbstractMinecart viewer, AbstractMinecart target) {
+        Vec3 pos = startOf(target);
+        if (viewer.level() == target.level()) return pos;
+        PortalJoint joint = viewer.linkart$getJointWith(target);
+        return joint != null ? joint.virtualPosition(viewer, target, pos) : null;
     }
 
     private static Vec3 startOf(AbstractMinecart cart) {

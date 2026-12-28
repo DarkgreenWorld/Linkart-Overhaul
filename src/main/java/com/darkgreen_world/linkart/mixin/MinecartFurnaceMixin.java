@@ -25,12 +25,19 @@ public abstract class MinecartFurnaceMixin {
         return push;
     }
 
-    // Linkart turns the push into speed
     @WrapMethod(method = "applyNaturalSlowdown")
     private Vec3 linkart$engine(Vec3 movement, Operation<Vec3> original) {
+        MinecartFurnace furnace = (MinecartFurnace) (Object) this;
+        if (!CartUtils.BETTER_MINECART_WITH_FURNACE && !furnace.level().isClientSide() && furnace.push.horizontalDistanceSqr() > 1.0E-4 && movement.horizontalDistanceSqr() > 0.001) {
+            double pushLen = furnace.push.horizontalDistance();
+            double moveLen = movement.horizontalDistance();
+            double dot = furnace.push.x * movement.x + furnace.push.z * movement.z;
+            if (Math.abs(dot) < 1.0E-4 * pushLen * moveLen) {
+                furnace.push = movement.horizontal().scale(pushLen / moveLen);
+            }
+        }
         linkart$push = null;
         Vec3 result = original.call(movement);
-        MinecartFurnace furnace = (MinecartFurnace) (Object) this;
         if (linkart$push == null || furnace.level().isClientSide()) return result;
 
         Vec3 push = linkart$push.horizontal();
@@ -49,10 +56,10 @@ public abstract class MinecartFurnaceMixin {
             velocity = coasting.add(way.scale(CartUtils.driven(along, movement.dot(way), length, 1, furnace.isInWater() ? 0.1 : 1) - along));
         }
 
-        // better_minecart_with_furnace pushes the minecarts ahead by what the engine gave
+        // Only let better_minecart_with_furnace push loose carts ahead when not part of a linked train
         if (CartUtils.SET_ENGINE_VELOCITY != null) {
             try {
-                CartUtils.SET_ENGINE_VELOCITY.invoke(furnace, velocity);
+                CartUtils.SET_ENGINE_VELOCITY.invoke(furnace, motion.tickedThisTick() ? null : velocity);
             } catch (ReflectiveOperationException ignored) {
             }
         }

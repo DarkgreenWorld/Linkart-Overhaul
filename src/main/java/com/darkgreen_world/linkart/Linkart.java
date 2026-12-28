@@ -39,7 +39,13 @@ public class Linkart implements ModInitializer {
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
             if (entity instanceof AbstractMinecart minecart && entity.getRemovalReason() != null && entity.getRemovalReason().shouldDestroy()) {
                 CartUtils.unlinkFromParent(minecart);
-                CartUtils.unlinkFromParent(minecart.linkart$getFollower());
+                AbstractMinecart follower = minecart.linkart$getFollower();
+                if (follower != null) {
+                    CartUtils.unlinkFromParent(follower);
+                } else if (minecart.linkart$getFollowerJoint() != null) {
+                    minecart.linkart$setFollower(null);
+                    minecart.linkart$setFollowerJoint(null);
+                }
             }
         });
 
@@ -51,8 +57,9 @@ public class Linkart implements ModInitializer {
             if (LinkartConfiguration.chunkloading) LoadingCarts.getOrCreate(level);
         });
 
+        ServerTickEvents.START_SERVER_TICK.register(server -> CartMotion.advanceClock());
+
         ServerTickEvents.START_LEVEL_TICK.register(level -> {
-            CartMotion.advanceClock();
             if (LinkartConfiguration.chunkloading) {
                 LoadingCarts.getOrCreate(level).tick(level);
             }

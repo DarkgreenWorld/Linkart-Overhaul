@@ -160,6 +160,27 @@ public class CartMotion {
         this.hold = -this.hold;
     }
 
+    public void copyPlanFrom(CartMotion old, float yRotDeltaDeg) {
+        this.facing = old.facing == null ? null : PortalJoint.rotateY(old.facing, yRotDeltaDeg);
+        this.ahead = old.ahead;
+        this.direction = old.direction;
+        this.trainSpeed = old.trainSpeed;
+        this.trainTravel = old.trainTravel;
+        this.leading = old.leading;
+        this.trailing = old.trailing;
+        this.mode = old.mode;
+        this.commanded = old.commanded;
+        this.speedCap = old.speedCap;
+        this.hold = old.hold;
+        this.staying = old.staying;
+        this.left = old.left;
+        this.plannedAt = old.plannedAt;
+        // Teleport happens before behavior.tick() records travelled
+        this.travelled = Math.abs(old.travelled) > 1.0E-4 ? old.travelled : old.commanded;
+        this.tickedAt = -1;
+        this.recording = false;
+    }
+
     /** For a cart that is not part of a train. */
     public void clear() {
         this.facing = null;
