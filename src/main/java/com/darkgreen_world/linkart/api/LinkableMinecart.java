@@ -4,6 +4,7 @@ import com.darkgreen_world.linkart.utility.CartMotion;
 import com.darkgreen_world.linkart.utility.PortalJoint;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 public interface LinkableMinecart {
@@ -50,6 +51,10 @@ public interface LinkableMinecart {
     }
 
     default boolean linkart$hasAnyLink() {
+        throw new IllegalStateException("Implemented via mixin");
+    }
+
+    default void linkart$startPortalExitGrace(Vec3 exitOrigin) {
         throw new IllegalStateException("Implemented via mixin");
     }
 

@@ -9,6 +9,7 @@ import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,8 @@ import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RailShape;
 import net.minecraft.world.phys.Vec3;
 import org.apache.logging.log4j.core.jmx.Server;
 import org.jetbrains.annotations.Nullable;
@@ -446,5 +449,121 @@ public class CartUtils {
     private static Vec3 startOf(AbstractMinecart cart) {
         CartMotion motion = cart.linkart$getMotion();
         return motion.tickedThisTick() ? motion.start : cart.position();
+    }
+
+    public record RailLink(Vec3 followerFacing, Vec3 followingFacing, int steps) {}
+
+    public static @Nullable RailLink findRailLink(AbstractMinecart follower, AbstractMinecart following, int maxSteps) {
+        if (follower.level() != following.level()) return null;
+        Level level = follower.level();
+        BlockPos start = railPos(follower);
+        BlockPos target = railPos(following);
+        if (start == null || target == null) return null;
+
+        RailShape startShape = railShape(level, start);
+        if (startShape == null) return null;
+
+        if (start.equals(target)) {
+            Vec3i[] exits = railExits(startShape);
+            Vec3 tangent = horizontal(new Vec3(exits[1].getX() - exits[0].getX(), 0, exits[1].getZ() - exits[0].getZ()));
+            if (tangent == null) return null;
+            Vec3 delta = following.position().subtract(follower.position());
+            Vec3 dir = delta.x * tangent.x + delta.z * tangent.z < 0 ? tangent.reverse() : tangent;
+            return new RailLink(dir, dir, 0);
+        }
+
+        Vec3i[] startExits = railExits(startShape);
+        RailLink first = traceRail(level, start, startExits[0], startExits[1], target, maxSteps);
+        RailLink second = traceRail(level, start, startExits[1], startExits[0], target, maxSteps);
+        if (first == null) return second;
+        if (second == null) return first;
+        if (first.steps != second.steps) return first.steps < second.steps ? first : second;
+        Vec3 delta = following.position().subtract(follower.position());
+        double d1 = delta.x * first.followerFacing.x + delta.z * first.followerFacing.z;
+        double d2 = delta.x * second.followerFacing.x + delta.z * second.followerFacing.z;
+        return d1 >= d2 ? first : second;
+    }
+
+    private static @Nullable RailLink traceRail(Level level, BlockPos start, Vec3i startOut, Vec3i startIn, BlockPos target, int maxSteps) {
+        Vec3 followerFacing = horizontal(new Vec3(startOut.getX() - startIn.getX(), 0, startOut.getZ() - startIn.getZ()));
+        if (followerFacing == null) return null;
+
+        BlockPos cur = start;
+        Vec3i out = startOut;
+        for (int step = 1; step <= maxSteps; step++) {
+            BlockPos next = stepRail(level, cur, out);
+            if (next == null) return null;
+            RailShape nextShape = railShape(level, next);
+            if (nextShape == null) return null;
+
+            int stepY = next.getY() - cur.getY();
+            Vec3i[] exits = railExits(nextShape);
+            Vec3i nextIn;
+            Vec3i nextOut;
+            if (connectsBack(exits[0], out, stepY)) {
+                nextIn = exits[0];
+                nextOut = exits[1];
+            } else if (connectsBack(exits[1], out, stepY)) {
+                nextIn = exits[1];
+                nextOut = exits[0];
+            } else {
+                return null;
+            }
+
+            if (next.equals(target)) {
+                Vec3 followingFacing = horizontal(new Vec3(nextOut.getX() - nextIn.getX(), 0, nextOut.getZ() - nextIn.getZ()));
+                return followingFacing == null ? null : new RailLink(followerFacing, followingFacing, step);
+            }
+
+            cur = next;
+            out = nextOut;
+        }
+        return null;
+    }
+
+    private static @Nullable BlockPos stepRail(Level level, BlockPos pos, Vec3i exit) {
+        if (exit.getY() > 0) {
+            BlockPos up = pos.offset(exit.getX(), 1, exit.getZ());
+            return BaseRailBlock.isRail(level.getBlockState(up)) ? up : null;
+        }
+        BlockPos flat = pos.offset(exit.getX(), 0, exit.getZ());
+        if (BaseRailBlock.isRail(level.getBlockState(flat))) return flat;
+        BlockPos down = pos.offset(exit.getX(), -1, exit.getZ());
+        return BaseRailBlock.isRail(level.getBlockState(down)) ? down : null;
+    }
+
+    private static boolean connectsBack(Vec3i nextExit, Vec3i prevOut, int stepY) {
+        return nextExit.getX() == -prevOut.getX()
+                && nextExit.getZ() == -prevOut.getZ()
+                && nextExit.getY() == (stepY < 0 ? 1 : 0);
+    }
+
+    private static @Nullable BlockPos railPos(AbstractMinecart cart) {
+        Level level = cart.level();
+        BlockPos pos = cart.blockPosition();
+        if (BaseRailBlock.isRail(level.getBlockState(pos))) return pos;
+        BlockPos below = pos.below();
+        return BaseRailBlock.isRail(level.getBlockState(below)) ? below : null;
+    }
+
+    private static @Nullable RailShape railShape(Level level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof BaseRailBlock rail)) return null;
+        return state.getValue(rail.getShapeProperty());
+    }
+
+    private static Vec3i[] railExits(RailShape shape) {
+        return switch (shape) {
+            case NORTH_SOUTH -> new Vec3i[]{new Vec3i(0, 0, -1), new Vec3i(0, 0, 1)};
+            case EAST_WEST -> new Vec3i[]{new Vec3i(-1, 0, 0), new Vec3i(1, 0, 0)};
+            case ASCENDING_EAST -> new Vec3i[]{new Vec3i(-1, 0, 0), new Vec3i(1, 1, 0)};
+            case ASCENDING_WEST -> new Vec3i[]{new Vec3i(-1, 1, 0), new Vec3i(1, 0, 0)};
+            case ASCENDING_NORTH -> new Vec3i[]{new Vec3i(0, 1, -1), new Vec3i(0, 0, 1)};
+            case ASCENDING_SOUTH -> new Vec3i[]{new Vec3i(0, 0, -1), new Vec3i(0, 1, 1)};
+            case SOUTH_EAST -> new Vec3i[]{new Vec3i(0, 0, 1), new Vec3i(1, 0, 0)};
+            case SOUTH_WEST -> new Vec3i[]{new Vec3i(0, 0, 1), new Vec3i(-1, 0, 0)};
+            case NORTH_WEST -> new Vec3i[]{new Vec3i(0, 0, -1), new Vec3i(-1, 0, 0)};
+            case NORTH_EAST -> new Vec3i[]{new Vec3i(0, 0, -1), new Vec3i(1, 0, 0)};
+        };
     }
 }

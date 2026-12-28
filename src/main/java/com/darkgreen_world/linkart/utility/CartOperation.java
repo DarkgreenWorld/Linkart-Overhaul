@@ -62,6 +62,7 @@ public record CartOperation(AbstractMinecart minecart) {
 
         //A cart in the middle of a train has no end left to link.
         if (!CartUtils.hasFreeEnd(first) || !CartUtils.hasFreeEnd(other)) return InteractionResult.FAIL;
+        if (first.level() != other.level()) return InteractionResult.FAIL;
         //Linking a train to itself makes a ring. An Ouroboros.
         if (CartUtils.train(first).contains(other)) return InteractionResult.FAIL;
         if (Math.abs(other.distanceTo(first) - 1) > LinkartConfiguration.pathfindingDistance)
@@ -73,11 +74,23 @@ public record CartOperation(AbstractMinecart minecart) {
             return InteractionResult.FAIL;
         }
 
+        CartUtils.RailLink railLink = null;
+        if (CartUtils.isOnRails(first) && CartUtils.isOnRails(other)) {
+            railLink = CartUtils.findRailLink(other, first, LinkartConfiguration.pathfindingDistance + 2);
+            if (railLink == null) return InteractionResult.FAIL;
+        }
+
         //Reverse either chain if needed for the free ends to fit.
         if (first.linkart$getFollower() != null) CartUtils.reverse(first);
         if (other.linkart$getFollowing() != null) CartUtils.reverse(other);
 
         CartUtils.linkTo(other, first, stack);
+        if (railLink != null) {
+            other.linkart$getMotion().facing = railLink.followerFacing();
+            if (first.linkart$getFollowing() == null || first.linkart$getMotion().facing == null) {
+                first.linkart$getMotion().facing = railLink.followingFacing();
+            }
+        }
         //The link keeps one item, dropped when it comes apart.
         if (!player.isCreative()) stack.shrink(1);
         return InteractionResult.SUCCESS;

@@ -123,6 +123,7 @@ public final class PortalUtils {
                 : (newCart.getYRot() - oldYRot);
 
         newCart.linkart$getMotion().copyPlanFrom(oldCart.linkart$getMotion(), yRotDelta);
+        newCart.linkart$startPortalExitGrace(exitPos);
 
         if (parent != null && !parent.isRemoved()) {
             newCart.linkart$setFollowingRaw(parent);

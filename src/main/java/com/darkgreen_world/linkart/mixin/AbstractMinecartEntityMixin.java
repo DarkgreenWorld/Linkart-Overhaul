@@ -47,6 +47,8 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
     @Unique private UUID linkart$followerUUID;
     @Unique private @Nullable PortalJoint linkart$followingJoint;
     @Unique private @Nullable PortalJoint linkart$followerJoint;
+    @Unique private int linkart$portalExitGrace;
+    @Unique private @Nullable Vec3 linkart$portalExitOrigin;
     @Unique private ItemStack linkart$itemStack = ItemStack.EMPTY;
     @Unique private final CartMotion linkart$motion = new CartMotion();
     @Unique private boolean linkart$wasMoving;
@@ -61,6 +63,17 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
         if (level().isClientSide()) return;
         AbstractMinecart cast = (AbstractMinecart) (Object) this;
         CartMotion motion = this.linkart$motion;
+
+        if (linkart$portalExitGrace > 0) {
+            if (CartUtils.isOnRails(cast)
+                    || linkart$portalExitOrigin == null
+                    || position().distanceToSqr(linkart$portalExitOrigin) > 2.25) {
+                linkart$portalExitGrace = 0;
+                linkart$portalExitOrigin = null;
+            } else {
+                linkart$portalExitGrace--;
+            }
+        }
 
         CartUtils.plan(cast);
         // Not part of a train
@@ -214,13 +227,13 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
                 ? motion.direction * other.travelled
                 : (crossDim ? Math.abs(motion.trainSpeed) : 0);
         // A cart leaving the rails overshoots its speed that tick
-        if (aheadMoved && !CartUtils.isOnRails(ahead) && !ahead.linkart$isInPortalTransition()) {
+        if (aheadMoved && (!CartUtils.isOnRails(ahead) || ahead.linkart$isInPortalTransition())) {
             travel = Math.min(travel, Math.abs(motion.trainSpeed));
         }
 
         double target;
         boolean placing = false;
-        if (travel > 1.0E-3) {
+        if (travel > 1.0E-3 || Math.abs(motion.trainSpeed) > 1.0E-3) {
             // Under way: wait rather than back up, which oscillates on powered rails
             target = Math.max(travel + correction, 0);
         } else {
@@ -440,6 +453,14 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
         if (!CollisionUtils.shouldCollide(this, entity)) ci.cancel();
     }
 
+    @Inject(at = @At("HEAD"), method = "canCollideWith", cancellable = true)
+    private void linkart$noCollideLinked(Entity other, CallbackInfoReturnable<Boolean> cir) {
+        if ((linkart$isInPortalTransition() || (other instanceof AbstractMinecart m && m.linkart$isInPortalTransition()))
+                && !CollisionUtils.shouldCollide(this, other)) {
+            cir.setReturnValue(false);
+        }
+    }
+
     @Inject(at = @At("RETURN"), method = "addAdditionalSaveData")
     private void linkart$addAdditionalSaveData(ValueOutput compoundTag, CallbackInfo ci) {
         compoundTag.storeNullable("LK-Following", UUIDUtil.CODEC, linkart$followingUUID);
@@ -551,10 +572,28 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
     }
 
     @Override
+    public void linkart$startPortalExitGrace(Vec3 exitOrigin) {
+        this.linkart$portalExitGrace = 10;
+        this.linkart$portalExitOrigin = exitOrigin;
+    }
+
+    @Override
     public boolean linkart$isInPortalTransition() {
         if (level().isClientSide()) return false;
         if (level().getBlockState(blockPosition()).getBlock() instanceof NetherPortalBlock) return true;
         if (PortalUtils.isNetherPortal(this, level())) return true;
+        if (linkart$portalExitGrace > 0 && linkart$portalExitOrigin != null
+                && position().distanceToSqr(linkart$portalExitOrigin) <= 2.25) {
+            return true;
+        }
+        if (linkart$followingJoint != null) {
+            Vec3 local = linkart$followingJoint.localPortal(level().dimension());
+            if (local != null && position().distanceToSqr(local) <= 2.25) return true;
+        }
+        if (linkart$followerJoint != null) {
+            Vec3 local = linkart$followerJoint.localPortal(level().dimension());
+            if (local != null && position().distanceToSqr(local) <= 2.25) return true;
+        }
         Vec3 facing = linkart$motion.facing;
         if (facing != null) {
             Vec3 dir = linkart$motion.direction >= 0 ? facing : facing.reverse();
