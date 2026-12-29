@@ -140,6 +140,7 @@ public class CartUtils {
 
     // better_minecart_with_furnace's acceleration limit, and where it takes the speed its engine gave, when it is there
     public static final boolean BETTER_MINECART_WITH_FURNACE = FabricLoader.getInstance().isModLoaded("better_minecart_with_furnace");
+    public static final boolean FLASH_CARTS = FabricLoader.getInstance().isModLoaded("flash_carts");
     private static final @Nullable Field MOD_MAX_ACCELERATION;
     public static final @Nullable Method SET_ENGINE_VELOCITY;
 

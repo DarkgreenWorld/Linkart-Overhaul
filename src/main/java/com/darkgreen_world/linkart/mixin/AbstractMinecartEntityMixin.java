@@ -464,6 +464,9 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
 
     @Inject(method = "getDismountLocationForPassenger", at = @At("HEAD"), cancellable = true)
     private void linkart$dismountSideways(LivingEntity passenger, CallbackInfoReturnable<Vec3> cir) {
+        if (CartUtils.FLASH_CARTS) {
+            return;
+        }
         AbstractMinecart cast = (AbstractMinecart) (Object) this;
         if (!linkart$hasAnyLink() && !(cast.getBehavior() instanceof NewMinecartBehavior)) {
             return;
