@@ -8,13 +8,18 @@ import com.darkgreen_world.linkart.utility.CollisionUtils;
 import com.darkgreen_world.linkart.utility.LoadingCarts;
 import com.darkgreen_world.linkart.utility.PortalJoint;
 import com.darkgreen_world.linkart.utility.PortalUtils;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.ResourceKey;
 import org.jetbrains.annotations.Nullable;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,19 +32,28 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.MinecartFurnace;
 import net.minecraft.world.entity.vehicle.minecart.NewMinecartBehavior;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 @Mixin({AbstractMinecart.class})
 public abstract class AbstractMinecartEntityMixin extends Entity implements LinkableMinecart {
+
+    @Shadow @Final private static ImmutableMap<Pose, ImmutableList<Integer>> POSE_DISMOUNT_HEIGHTS;
 
     @Unique private AbstractMinecart linkart$following;
     @Unique private AbstractMinecart linkart$follower;
@@ -446,6 +460,105 @@ public abstract class AbstractMinecartEntityMixin extends Entity implements Link
     @ModifyArg(method = "comeOffTrack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;scale(D)Lnet/minecraft/world/phys/Vec3;", ordinal = 0))
     private double linkart$noPortalGroundBrake(double factor) {
         return !level().isClientSide() && linkart$motion.plannedThisTick() && linkart$isInPortalTransition() ? 1.0 : factor;
+    }
+
+    @Inject(method = "getDismountLocationForPassenger", at = @At("HEAD"), cancellable = true)
+    private void linkart$dismountSideways(LivingEntity passenger, CallbackInfoReturnable<Vec3> cir) {
+        AbstractMinecart cast = (AbstractMinecart) (Object) this;
+        if (!linkart$hasAnyLink() && !(cast.getBehavior() instanceof NewMinecartBehavior)) {
+            return;
+        }
+
+        Direction dir = linkart$dismountDirection(cast);
+        if (dir.getAxis() == Direction.Axis.Y) {
+            return;
+        }
+
+        Direction right = dir.getClockWise();
+        Direction left = right.getOpposite();
+        Direction back = dir.getOpposite();
+        int[][] sideOffsets = new int[][]{
+                {right.getStepX(), right.getStepZ()},
+                {left.getStepX(), left.getStepZ()},
+                {back.getStepX() + right.getStepX(), back.getStepZ() + right.getStepZ()},
+                {back.getStepX() + left.getStepX(), back.getStepZ() + left.getStepZ()},
+                {dir.getStepX() + right.getStepX(), dir.getStepZ() + right.getStepZ()},
+                {dir.getStepX() + left.getStepX(), dir.getStepZ() + left.getStepZ()}
+        };
+
+        BlockPos basePos = blockPosition();
+        BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+        Level level = level();
+
+        for (Pose pose : passenger.getDismountPoses()) {
+            ImmutableList<Integer> heights = POSE_DISMOUNT_HEIGHTS.get(pose);
+            if (heights == null) {
+                continue;
+            }
+            EntityDimensions dimensions = passenger.getDimensions(pose);
+            float halfWidth = Math.min(dimensions.width(), 1.0F) / 2.0F;
+            AABB localBox = new AABB(-halfWidth, 0.0, -halfWidth, halfWidth, dimensions.height(), halfWidth);
+
+            for (int yOffset : heights) {
+                for (int[] offset : sideOffsets) {
+                    mutablePos.set(basePos.getX() + offset[0], basePos.getY() + yOffset, basePos.getZ() + offset[1]);
+                    double floorHeight = level.getBlockFloorHeight(
+                            DismountHelper.nonClimbableShape(level, mutablePos),
+                            () -> DismountHelper.nonClimbableShape(level, mutablePos.below())
+                    );
+                    if (!DismountHelper.isBlockFloorValid(floorHeight)) {
+                        continue;
+                    }
+                    Vec3 target = Vec3.upFromBottomCenterOf(mutablePos, floorHeight);
+                    if (DismountHelper.canDismountTo(level, passenger, localBox.move(target))) {
+                        passenger.setPose(pose);
+                        cir.setReturnValue(target);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    @Unique
+    private Direction linkart$dismountDirection(AbstractMinecart cast) {
+        Vec3 mv = getDeltaMovement();
+        if (mv.horizontalDistanceSqr() > 1.0E-6) {
+            return Direction.getApproximateNearest(mv.x, 0.0, mv.z);
+        }
+
+        if (linkart$motion.facing != null) {
+            Vec3 forward = linkart$motion.direction >= 0 ? linkart$motion.facing : linkart$motion.facing.reverse();
+            if (forward.horizontalDistanceSqr() > 1.0E-6) {
+                return Direction.getApproximateNearest(forward.x, 0.0, forward.z);
+            }
+        }
+
+        Level level = level();
+        BlockPos railPos = blockPosition();
+        BlockState state = level.getBlockState(railPos);
+        if (!(state.getBlock() instanceof BaseRailBlock)) {
+            state = level.getBlockState(railPos.below());
+        }
+        if (state.getBlock() instanceof BaseRailBlock rail) {
+            RailShape shape = state.getValue(rail.getShapeProperty());
+            switch (shape) {
+                case NORTH_SOUTH, ASCENDING_NORTH, ASCENDING_SOUTH -> {
+                    return Direction.NORTH;
+                }
+                case EAST_WEST, ASCENDING_EAST, ASCENDING_WEST -> {
+                    return Direction.EAST;
+                }
+                default -> {
+                }
+            }
+        }
+
+        if (cast.getBehavior() instanceof NewMinecartBehavior) {
+            return cast.getDirection().getClockWise();
+        }
+
+        return cast.getMotionDirection();
     }
 
     @Inject(at = @At("HEAD"), method = "push(Lnet/minecraft/world/entity/Entity;)V", cancellable = true)
